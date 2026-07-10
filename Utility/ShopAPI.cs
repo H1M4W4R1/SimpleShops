@@ -41,13 +41,13 @@ namespace Systems.SimpleShops.Utility
             PurchaseOfferBase purchaseOffer = (PurchaseOfferBase)context.offer;
             if ((context.flags & ShopTransactionFlags.IgnoreShopConditions) == 0)
             {
-                result = context.shop.CanPurchaseOffer(in context);
+                result = context.shop!.CanPurchaseOffer(in context);
                 if (!result) return result;
             }
 
             if ((context.flags & ShopTransactionFlags.IgnoreOfferConditions) == 0)
             {
-                result = purchaseOffer.CanPurchase(in context);
+                result = purchaseOffer!.CanPurchase(in context);
                 if (!result) return result;
             }
 
@@ -89,7 +89,7 @@ namespace Systems.SimpleShops.Utility
 
             OperationResult completed = ShopOperations.TransactionCompleted();
             if (context.actionSource == ActionSource.Internal) return completed;
-            context.shop.OnPurchased(in context, in completed);
+            context.shop!.OnPurchased(in context, in completed);
             return completed;
         }
 
@@ -118,13 +118,13 @@ namespace Systems.SimpleShops.Utility
             SellOfferBase sellOffer = (SellOfferBase)context.offer;
             if ((context.flags & ShopTransactionFlags.IgnoreShopConditions) == 0)
             {
-                result = context.shop.CanSellOffer(in context);
+                result = context.shop!.CanSellOffer(in context);
                 if (!result) return result;
             }
 
             if ((context.flags & ShopTransactionFlags.IgnoreOfferConditions) == 0)
             {
-                result = sellOffer.CanSell(in context);
+                result = sellOffer!.CanSell(in context);
                 if (!result) return result;
             }
 
@@ -166,7 +166,7 @@ namespace Systems.SimpleShops.Utility
 
             OperationResult completed = ShopOperations.TransactionCompleted();
             if (context.actionSource == ActionSource.Internal) return completed;
-            context.shop.OnSold(in context, in completed);
+            context.shop!.OnSold(in context, in completed);
             return completed;
         }
 
@@ -209,7 +209,7 @@ namespace Systems.SimpleShops.Utility
             if ((context.flags & ShopTransactionFlags.IgnoreTransactionConditions) != 0)
                 return ShopOperations.Permitted();
 
-            OperationResult result = context.shop.CanPayTransactionCosts(in context);
+            OperationResult result = context.shop!.CanPayTransactionCosts(in context);
             if (!result) return result;
 
             return context.shop.CanGrantTransactionReturns(in context);
@@ -217,7 +217,7 @@ namespace Systems.SimpleShops.Utility
 
         private static OperationResult ApplyTransaction(in ShopTransactionContext context)
         {
-            OperationResult result = context.shop.PayTransactionCosts(in context);
+            OperationResult result = context.shop!.PayTransactionCosts(in context);
             if (!result) return result;
 
             result = context.shop.GrantTransactionReturns(in context);
@@ -230,7 +230,7 @@ namespace Systems.SimpleShops.Utility
             in ShopTransactionContext context,
             in OperationResult failure)
         {
-            OperationResult rollbackResult = context.shop.RollbackTransactionReturns(in context);
+            OperationResult rollbackResult = context.shop!.RollbackTransactionReturns(in context);
             if (!rollbackResult) return ShopOperations.RevertFailed();
 
             OperationResult refundResult = context.shop.RefundTransactionCosts(in context);
