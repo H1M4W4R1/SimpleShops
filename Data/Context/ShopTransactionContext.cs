@@ -8,7 +8,7 @@ namespace Systems.SimpleShops.Data.Context
 {
     public readonly ref struct ShopTransactionContext
     {
-        [CanBeNull] public readonly StoreBase store;
+        [CanBeNull] public readonly ShopBase shop;
         [CanBeNull] public readonly ShopOfferBase offer;
         [CanBeNull] public readonly IShopCustomer customer;
         public readonly ShopTransactionKind transactionKind;
@@ -16,14 +16,14 @@ namespace Systems.SimpleShops.Data.Context
         public readonly ActionSource actionSource;
 
         public ShopTransactionContext(
-            [CanBeNull] StoreBase store,
+            [CanBeNull] ShopBase shop,
             [CanBeNull] ShopOfferBase offer,
             [CanBeNull] IShopCustomer customer,
             ShopTransactionKind transactionKind,
             ShopTransactionFlags flags = ShopTransactionFlags.None,
             ActionSource actionSource = ActionSource.External)
         {
-            this.store = store;
+            this.shop = shop;
             this.offer = offer;
             this.customer = customer;
             this.transactionKind = transactionKind;

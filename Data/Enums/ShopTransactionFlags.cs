@@ -6,9 +6,8 @@ namespace Systems.SimpleShops.Data.Enums
     public enum ShopTransactionFlags
     {
         None = 0,
-        IgnoreStoreConditions = 1 << 0,
+        IgnoreShopConditions = 1 << 0,
         IgnoreOfferConditions = 1 << 1,
-        IgnoreExchangeConditions = 1 << 2,
-        AllowNonRevertibleEntries = 1 << 3
+        IgnoreTransactionConditions = 1 << 2
     }
 }

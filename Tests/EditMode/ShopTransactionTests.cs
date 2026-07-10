@@ -11,57 +11,45 @@ namespace Systems.SimpleShops.Tests
     public sealed class ShopTransactionTests : SimpleShopsTestBase
     {
         [Test]
-        public void TryPurchase_WhenOfferBelongsToStore_CompletesExchangeAndCallbacks()
+        public void TryPurchase_WhenOfferBelongsToShop_PaysCostsGrantsReturnsAndCallbacks()
         {
-            TestExchange price = CreateExchange(10);
-            TestExchange goods = CreateExchange(1);
-            TestPurchaseOffer offer = CreatePurchaseOffer(
-                new List<ShopExchangeDefinition> { price },
-                new List<ShopExchangeDefinition> { goods });
-            TestStore store = CreateStore(new List<ShopOfferBase> { offer });
+            TestPurchaseOffer offer = CreatePurchaseOffer();
+            TestShop shop = CreateShop(new List<ShopOfferBase> { offer });
 
-            OperationResult result = store.TryPurchase(offer, new TestCustomer());
+            OperationResult result = shop.TryPurchase(offer, new TestCustomer());
 
             AssertSimilar(ShopOperations.TransactionCompleted(), result);
-            Assert.AreEqual(10, store.CustomerTaken);
-            Assert.AreEqual(10, store.StoreGranted);
-            Assert.AreEqual(1, store.StoreTaken);
-            Assert.AreEqual(1, store.CustomerGranted);
-            Assert.AreEqual(1, store.PurchaseCount);
+            Assert.AreEqual(1, shop.PayCostsCount);
+            Assert.AreEqual(1, shop.GrantReturnsCount);
+            Assert.AreEqual(0, shop.RefundCostsCount);
+            Assert.AreEqual(0, shop.RollbackReturnsCount);
+            Assert.AreEqual(1, shop.PurchaseCount);
             Assert.AreEqual(1, offer.PurchasedCount);
-            Assert.AreEqual(0, store.PurchaseFailedCount);
+            Assert.AreEqual(0, shop.PurchaseFailedCount);
         }
 
         [Test]
-        public void TrySell_WhenOfferBelongsToStore_UsesSameExchangeDirection()
+        public void TrySell_WhenOfferBelongsToShop_PaysCostsGrantsReturnsAndCallbacks()
         {
-            TestExchange item = CreateExchange(2);
-            TestExchange payment = CreateExchange(15);
-            TestSellOffer offer = CreateSellOffer(
-                new List<ShopExchangeDefinition> { item },
-                new List<ShopExchangeDefinition> { payment });
-            TestStore store = CreateStore(new List<ShopOfferBase> { offer });
+            TestSellOffer offer = CreateSellOffer();
+            TestShop shop = CreateShop(new List<ShopOfferBase> { offer });
 
-            OperationResult result = store.TrySell(offer, new TestCustomer());
+            OperationResult result = shop.TrySell(offer, new TestCustomer());
 
             AssertSimilar(ShopOperations.TransactionCompleted(), result);
-            Assert.AreEqual(2, store.CustomerTaken);
-            Assert.AreEqual(2, store.StoreGranted);
-            Assert.AreEqual(15, store.StoreTaken);
-            Assert.AreEqual(15, store.CustomerGranted);
-            Assert.AreEqual(1, store.SellCount);
+            Assert.AreEqual(1, shop.PayCostsCount);
+            Assert.AreEqual(1, shop.GrantReturnsCount);
+            Assert.AreEqual(1, shop.SellCount);
             Assert.AreEqual(1, offer.SoldCount);
         }
 
         [Test]
-        public void CanPurchase_WhenOfferIsNotInStore_ReturnsOfferNotAvailable()
+        public void CanPurchase_WhenOfferIsNotInShop_ReturnsOfferNotAvailable()
         {
-            TestPurchaseOffer offer = CreatePurchaseOffer(
-                new List<ShopExchangeDefinition> { CreateExchange() },
-                new List<ShopExchangeDefinition> { CreateExchange() });
-            TestStore store = CreateStore(new List<ShopOfferBase>());
+            TestPurchaseOffer offer = CreatePurchaseOffer();
+            TestShop shop = CreateShop(new List<ShopOfferBase>());
 
-            OperationResult result = store.CanPurchase(offer, new TestCustomer());
+            OperationResult result = shop.CanPurchase(offer, new TestCustomer());
 
             AssertSimilar(ShopOperations.OfferNotAvailable(), result);
         }
@@ -69,12 +57,10 @@ namespace Systems.SimpleShops.Tests
         [Test]
         public void CanPurchase_WhenCustomerIsNull_ReturnsCustomerIsNull()
         {
-            TestPurchaseOffer offer = CreatePurchaseOffer(
-                new List<ShopExchangeDefinition> { CreateExchange() },
-                new List<ShopExchangeDefinition> { CreateExchange() });
-            TestStore store = CreateStore(new List<ShopOfferBase> { offer });
+            TestPurchaseOffer offer = CreatePurchaseOffer();
+            TestShop shop = CreateShop(new List<ShopOfferBase> { offer });
 
-            OperationResult result = store.CanPurchase(offer);
+            OperationResult result = shop.CanPurchase(offer);
 
             AssertSimilar(ShopOperations.CustomerIsNull(), result);
         }
@@ -82,17 +68,16 @@ namespace Systems.SimpleShops.Tests
         [Test]
         public void TryPurchase_WhenOfferRejects_FailsWithoutSideEffectsAndFiresFailureCallbacks()
         {
-            TestPurchaseOffer offer = CreatePurchaseOffer(
-                new List<ShopExchangeDefinition> { CreateExchange(3) },
-                new List<ShopExchangeDefinition> { CreateExchange(4) });
+            TestPurchaseOffer offer = CreatePurchaseOffer();
             offer.RejectPurchase = true;
-            TestStore store = CreateStore(new List<ShopOfferBase> { offer });
+            TestShop shop = CreateShop(new List<ShopOfferBase> { offer });
 
-            OperationResult result = store.TryPurchase(offer, new TestCustomer());
+            OperationResult result = shop.TryPurchase(offer, new TestCustomer());
 
             AssertSimilar(ShopOperations.Denied(), result);
-            Assert.AreEqual(0, store.CustomerTaken);
-            Assert.AreEqual(1, store.PurchaseFailedCount);
+            Assert.AreEqual(0, shop.PayCostsCount);
+            Assert.AreEqual(0, shop.GrantReturnsCount);
+            Assert.AreEqual(1, shop.PurchaseFailedCount);
             Assert.AreEqual(1, offer.PurchaseFailedCount);
             Assert.AreEqual(0, offer.PurchasedCount);
         }
@@ -100,93 +85,82 @@ namespace Systems.SimpleShops.Tests
         [Test]
         public void TryPurchase_WithInternalAction_SuppressesCallbacks()
         {
-            TestExchange price = CreateExchange(1);
-            TestExchange goods = CreateExchange(1);
-            TestPurchaseOffer offer = CreatePurchaseOffer(
-                new List<ShopExchangeDefinition> { price },
-                new List<ShopExchangeDefinition> { goods });
-            TestStore store = CreateStore(new List<ShopOfferBase> { offer });
+            TestPurchaseOffer offer = CreatePurchaseOffer();
+            TestShop shop = CreateShop(new List<ShopOfferBase> { offer });
 
-            OperationResult result = store.TryPurchase(
+            OperationResult result = shop.TryPurchase(
                 offer,
                 new TestCustomer(),
                 actionSource: ActionSource.Internal);
 
             AssertSimilar(ShopOperations.TransactionCompleted(), result);
-            Assert.AreEqual(0, store.PurchaseCount);
+            Assert.AreEqual(0, shop.PurchaseCount);
             Assert.AreEqual(0, offer.PurchasedCount);
         }
 
         [Test]
-        public void CanPurchase_WhenEntryIsNotRevertible_ReturnsNotRevertibleByDefault()
+        public void CanPurchase_WhenShopCannotPayCosts_ReturnsTransactionCostUnavailable()
         {
-            TestExchange price = CreateExchange(1, false);
-            TestPurchaseOffer offer = CreatePurchaseOffer(
-                new List<ShopExchangeDefinition> { price },
-                new List<ShopExchangeDefinition>());
-            TestStore store = CreateStore(new List<ShopOfferBase> { offer });
+            TestPurchaseOffer offer = CreatePurchaseOffer();
+            TestShop shop = CreateShop(new List<ShopOfferBase> { offer });
+            shop.RejectCanPayCosts = true;
 
-            OperationResult result = store.CanPurchase(offer, new TestCustomer());
+            OperationResult result = shop.CanPurchase(offer, new TestCustomer());
 
-            AssertSimilar(ShopOperations.NotRevertible(), result);
+            AssertSimilar(ShopOperations.TransactionCostUnavailable(), result);
+            Assert.AreEqual(1, shop.CanPayCostsCount);
+            Assert.AreEqual(0, shop.CanGrantReturnsCount);
         }
 
         [Test]
-        public void CanPurchase_WithAllowNonRevertibleEntries_PermitsNonRevertibleEntry()
+        public void CanPurchase_WithIgnoreTransactionConditions_BypassesStageChecks()
         {
-            TestExchange price = CreateExchange(1, false);
-            TestPurchaseOffer offer = CreatePurchaseOffer(
-                new List<ShopExchangeDefinition> { price },
-                new List<ShopExchangeDefinition>());
-            TestStore store = CreateStore(new List<ShopOfferBase> { offer });
+            TestPurchaseOffer offer = CreatePurchaseOffer();
+            TestShop shop = CreateShop(new List<ShopOfferBase> { offer });
+            shop.RejectCanPayCosts = true;
+            shop.RejectCanGrantReturns = true;
 
-            OperationResult result = store.CanPurchase(
+            OperationResult result = shop.CanPurchase(
                 offer,
                 new TestCustomer(),
-                ShopTransactionFlags.AllowNonRevertibleEntries);
+                ShopTransactionFlags.IgnoreTransactionConditions);
 
             AssertSimilar(ShopOperations.Permitted(), result);
+            Assert.AreEqual(0, shop.CanPayCostsCount);
+            Assert.AreEqual(0, shop.CanGrantReturnsCount);
         }
 
         [Test]
-        public void TryPurchase_WhenLaterGrantFails_RevertsAppliedSteps()
+        public void TryPurchase_WhenGrantReturnsFails_RollsBackReturnsAndRefundsCosts()
         {
-            TestExchange price = CreateExchange(5);
-            TestExchange goods = CreateExchange(2);
-            TestPurchaseOffer offer = CreatePurchaseOffer(
-                new List<ShopExchangeDefinition> { price },
-                new List<ShopExchangeDefinition> { goods });
-            TestStore store = CreateStore(new List<ShopOfferBase> { offer });
-            store.FailGrantCustomer = true;
+            TestPurchaseOffer offer = CreatePurchaseOffer();
+            TestShop shop = CreateShop(new List<ShopOfferBase> { offer });
+            shop.FailGrantReturns = true;
 
-            OperationResult result = store.TryPurchase(offer, new TestCustomer());
+            OperationResult result = shop.TryPurchase(offer, new TestCustomer());
 
-            AssertSimilar(ShopOperations.GrantFailed(), result);
-            Assert.AreEqual(5, store.CustomerTaken);
-            Assert.AreEqual(5, store.StoreGranted);
-            Assert.AreEqual(2, store.StoreTaken);
-            Assert.AreEqual(2, store.StoreRefunded);
-            Assert.AreEqual(5, store.StoreRolledBack);
-            Assert.AreEqual(5, store.CustomerRefunded);
-            Assert.AreEqual(1, store.PurchaseFailedCount);
+            AssertSimilar(ShopOperations.TransactionReturnGrantFailed(), result);
+            Assert.AreEqual(1, shop.PayCostsCount);
+            Assert.AreEqual(1, shop.GrantReturnsCount);
+            Assert.AreEqual(1, shop.RollbackReturnsCount);
+            Assert.AreEqual(1, shop.RefundCostsCount);
+            Assert.AreEqual(1, shop.PurchaseFailedCount);
         }
 
         [Test]
-        public void TryPurchase_WhenRevertFails_ReturnsRevertFailed()
+        public void TryPurchase_WhenRefundCostsFails_ReturnsRevertFailed()
         {
-            TestExchange price = CreateExchange(5);
-            TestExchange goods = CreateExchange(2);
-            TestPurchaseOffer offer = CreatePurchaseOffer(
-                new List<ShopExchangeDefinition> { price },
-                new List<ShopExchangeDefinition> { goods });
-            TestStore store = CreateStore(new List<ShopOfferBase> { offer });
-            store.FailGrantCustomer = true;
-            store.FailRefundCustomer = true;
+            TestPurchaseOffer offer = CreatePurchaseOffer();
+            TestShop shop = CreateShop(new List<ShopOfferBase> { offer });
+            shop.FailGrantReturns = true;
+            shop.FailRefundCosts = true;
 
-            OperationResult result = store.TryPurchase(offer, new TestCustomer());
+            OperationResult result = shop.TryPurchase(offer, new TestCustomer());
 
             AssertSimilar(ShopOperations.RevertFailed(), result);
-            Assert.AreEqual(1, store.PurchaseFailedCount);
+            Assert.AreEqual(1, shop.RollbackReturnsCount);
+            Assert.AreEqual(1, shop.RefundCostsCount);
+            Assert.AreEqual(1, shop.PurchaseFailedCount);
         }
     }
 }

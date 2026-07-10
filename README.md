@@ -1,117 +1,108 @@
 # SimpleShops
 
-SimpleShops is a logic-level shop system for store-local offers and reversible transactions. It does not render UI and does not depend on inventory, economy, factions, reputation, quests, or items.
+SimpleShops is a logic-level shop system for shop-local offers and reversible transactions. It does not render UI and does not depend on inventory, economy, factions, reputation, quests, or items.
 
-Stores are extensible `MonoBehaviour` components. Offers and exchange entries are `ScriptableObject` definitions owned by each store through its serialized offer list.
+Shops are extensible `MonoBehaviour` components. Offers are `ScriptableObject` definitions owned by each shop through its serialized offer list. Transaction side effects live in the shop component, so each project can decide how currency, reputation, items, stock, limits, and custom barter rules work.
 
 ## Setup
 
-1. Create a store component by inheriting from `StoreBase`.
+1. Create a shop component by inheriting from `ShopBase`.
 2. Create customer types that implement `IShopCustomer`.
 3. Create purchase offer assets by inheriting from `PurchaseOfferBase`.
 4. Create sell offer assets by inheriting from `SellOfferBase`.
-5. Create exchange entries by inheriting from `ShopExchangeDefinition`.
-6. Add offer assets to the target store's offer list.
-7. Override the store exchange hooks to handle project-owned resources such as currency, reputation, items, account flags, or custom barter state.
+5. Add offer assets to the target shop's offer list.
+6. Override the shop transaction hooks to handle project-owned resources.
 
-Offers are deliberately store-local. `ShopAPI` and `StoreBase` reject an offer that is not present in the store's `Offers` list.
+Offers are deliberately shop-local. `ShopAPI` and `ShopBase` reject an offer that is not present in the shop's `Offers` list.
 
-## Transaction Model
+## Transaction Flow
 
-Each offer has:
+`ShopAPI.CanPurchase` and `ShopAPI.CanSell` validate:
 
-- `CustomerCosts`: entries taken from the customer and granted to the store.
-- `CustomerReturns`: entries taken from the store and granted to the customer.
+- the shop, offer, and customer references
+- the offer type
+- that the offer belongs to the shop
+- shop-level `CanPurchaseOffer` or `CanSellOffer`
+- offer-level `CanPurchase` or `CanSell`
+- shop-level `CanPayTransactionCosts`
+- shop-level `CanGrantTransactionReturns`
 
-This direction is the same for purchase and sell offers. The offer type describes intent and callback names; the entry lists describe the actual resource movement.
+`ShopAPI.TryPurchase` and `ShopAPI.TrySell` then call:
 
-For a purchase, a store might take coins from the customer and grant those coins to the store, then take an item from store stock and grant it to the customer.
+1. `PayTransactionCosts`
+2. `GrantTransactionReturns`
+3. success callbacks
 
-For a sell offer, a store might take an item from the customer and grant it to store stock, then take coins from the store and grant them to the customer.
+If `GrantTransactionReturns` fails after costs were paid, the API calls `RollbackTransactionReturns` and then `RefundTransactionCosts`. If either reversion step fails, the final result is `ShopOperations.RevertFailed()`.
 
-## Reversion
+Use `ShopTransactionFlags.IgnoreTransactionConditions` only to bypass the preflight checks. It does not skip `PayTransactionCosts`, `GrantTransactionReturns`, or their reversion hooks.
 
-Transactions validate all entries first. By default every entry must support reversion:
-
-- taken entries must support `RefundTaken`
-- granted entries must support `RollbackGranted`
-
-If a later step fails after earlier steps were applied, the API walks applied steps in reverse order and asks the store to undo them. If undoing fails, the final result is `ShopOperations.RevertFailed()`.
-
-Use `ShopTransactionFlags.AllowNonRevertibleEntries` only for flows where the store can guarantee later steps will not fail, or where partial effects are acceptable.
-
-## Store Hooks
+## Shop Hooks
 
 ```csharp
 using Systems.SimpleCore.Operations;
-using Systems.SimpleShops.Abstract;
 using Systems.SimpleShops.Components;
 using Systems.SimpleShops.Data.Context;
-using Systems.SimpleShops.Data.Enums;
 using Systems.SimpleShops.Operations;
 
 namespace Game.Shops
 {
-    public sealed class TownStore : StoreBase
+    public sealed class TownShop : ShopBase
     {
-        protected internal override OperationResult CanPurchaseOffer(in ShopTransactionContext context)
-        {
-            return ShopOperations.Permitted();
-        }
-
-        protected internal override OperationResult CanTakeExchange(
-            ShopExchangeDefinition exchange,
-            ShopActor actor,
+        protected internal override OperationResult CanPayTransactionCosts(
             in ShopTransactionContext context)
         {
-            return HasResource(exchange, actor)
+            return HasRequiredPayment(context)
                 ? ShopOperations.Permitted()
-                : ShopOperations.ExchangeUnavailable();
+                : ShopOperations.TransactionCostUnavailable();
         }
 
-        protected internal override OperationResult TakeExchange(
-            ShopExchangeDefinition exchange,
-            ShopActor actor,
+        protected internal override OperationResult PayTransactionCosts(
             in ShopTransactionContext context)
         {
-            return RemoveResource(exchange, actor)
+            return TakePayment(context)
                 ? ShopOperations.Permitted()
-                : ShopOperations.TakeFailed();
+                : ShopOperations.TransactionCostPaymentFailed();
         }
 
-        protected internal override OperationResult GrantExchange(
-            ShopExchangeDefinition exchange,
-            ShopActor actor,
+        protected internal override OperationResult RefundTransactionCosts(
             in ShopTransactionContext context)
         {
-            return AddResource(exchange, actor)
+            return RefundPayment(context)
                 ? ShopOperations.Permitted()
-                : ShopOperations.GrantFailed();
+                : ShopOperations.TransactionCostRefundFailed();
         }
 
-        protected internal override OperationResult RefundTakenExchange(
-            ShopExchangeDefinition exchange,
-            ShopActor actor,
+        protected internal override OperationResult CanGrantTransactionReturns(
             in ShopTransactionContext context)
         {
-            return AddResource(exchange, actor)
+            return HasReturnAvailable(context)
                 ? ShopOperations.Permitted()
-                : ShopOperations.RefundFailed();
+                : ShopOperations.TransactionReturnUnavailable();
         }
 
-        protected internal override OperationResult RollbackGrantedExchange(
-            ShopExchangeDefinition exchange,
-            ShopActor actor,
+        protected internal override OperationResult GrantTransactionReturns(
             in ShopTransactionContext context)
         {
-            return RemoveResource(exchange, actor)
+            return GrantReturn(context)
                 ? ShopOperations.Permitted()
-                : ShopOperations.RollbackFailed();
+                : ShopOperations.TransactionReturnGrantFailed();
         }
 
-        private bool HasResource(ShopExchangeDefinition exchange, ShopActor actor) => true;
-        private bool RemoveResource(ShopExchangeDefinition exchange, ShopActor actor) => true;
-        private bool AddResource(ShopExchangeDefinition exchange, ShopActor actor) => true;
+        protected internal override OperationResult RollbackTransactionReturns(
+            in ShopTransactionContext context)
+        {
+            return RemoveGrantedReturn(context)
+                ? ShopOperations.Permitted()
+                : ShopOperations.TransactionReturnRollbackFailed();
+        }
+
+        private bool HasRequiredPayment(in ShopTransactionContext context) => true;
+        private bool TakePayment(in ShopTransactionContext context) => true;
+        private bool RefundPayment(in ShopTransactionContext context) => true;
+        private bool HasReturnAvailable(in ShopTransactionContext context) => true;
+        private bool GrantReturn(in ShopTransactionContext context) => true;
+        private bool RemoveGrantedReturn(in ShopTransactionContext context) => true;
     }
 }
 ```
@@ -133,7 +124,7 @@ namespace Game.Shops
 }
 ```
 
-Override `CanPurchase`, `CanSell`, `OnPurchased`, `OnSold`, and failure callbacks when behavior belongs to the offer definition rather than the store instance.
+Override `CanPurchase`, `CanSell`, `OnPurchased`, `OnSold`, and failure callbacks when behavior belongs to the offer definition rather than the shop instance.
 
 ## Customers
 
@@ -153,7 +144,7 @@ The core package only requires the marker interface. A project can implement it 
 ## Runtime Use
 
 ```csharp
-OperationResult result = store.TryPurchase(ironSwordPurchaseOffer, playerCustomer);
+OperationResult result = shop.TryPurchase(ironSwordPurchaseOffer, playerCustomer);
 
 if (!result)
 {
@@ -161,11 +152,11 @@ if (!result)
 }
 ```
 
-Use `store.TrySell(sellOffer, customer)` for sell offers. Static `ShopAPI` overloads are available when caller code does not want to go through the store instance methods directly.
+Use `shop.TrySell(sellOffer, customer)` for sell offers. Static `ShopAPI` overloads are available when caller code does not want to go through the shop instance methods directly.
 
 ## Notes
 
 - Rendering is intentionally external.
 - Offers are not globally addressable by this package.
 - The package depends on `SimpleCore` only.
-- Store implementations own all resource side effects and can integrate with SimpleEconomy, SimpleInventory, SimpleFactions, or project-specific systems without adding dependencies to SimpleShops.
+- Shop implementations own all resource side effects and can integrate with SimpleEconomy, SimpleInventory, SimpleFactions, or project-specific systems without adding dependencies to SimpleShops.

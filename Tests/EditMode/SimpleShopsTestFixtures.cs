@@ -4,7 +4,6 @@ using Systems.SimpleCore.Operations;
 using Systems.SimpleShops.Abstract;
 using Systems.SimpleShops.Components;
 using Systems.SimpleShops.Data.Context;
-using Systems.SimpleShops.Data.Enums;
 using Systems.SimpleShops.Operations;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -27,38 +26,23 @@ namespace Systems.SimpleShops.Tests
             _createdObjects.Clear();
         }
 
-        protected TestStore CreateStore(IReadOnlyList<ShopOfferBase> offers)
+        protected TestShop CreateShop(IReadOnlyList<ShopOfferBase> offers)
         {
-            GameObject gameObject = Track(new GameObject(nameof(TestStore)));
+            GameObject gameObject = Track(new GameObject(nameof(TestShop)));
             gameObject.SetActive(false);
-            TestStore store = gameObject.AddComponent<TestStore>();
-            store.ConfigureOffersForTests(offers);
-            return store;
+            TestShop shop = gameObject.AddComponent<TestShop>();
+            shop.ConfigureOffersForTests(offers);
+            return shop;
         }
 
-        protected TestPurchaseOffer CreatePurchaseOffer(
-            IReadOnlyList<ShopExchangeDefinition> costs,
-            IReadOnlyList<ShopExchangeDefinition> returns)
+        protected TestPurchaseOffer CreatePurchaseOffer()
         {
-            TestPurchaseOffer offer = Track(ScriptableObject.CreateInstance<TestPurchaseOffer>());
-            offer.ConfigureForTests("Purchase", costs, returns);
-            return offer;
+            return Track(ScriptableObject.CreateInstance<TestPurchaseOffer>());
         }
 
-        protected TestSellOffer CreateSellOffer(
-            IReadOnlyList<ShopExchangeDefinition> costs,
-            IReadOnlyList<ShopExchangeDefinition> returns)
+        protected TestSellOffer CreateSellOffer()
         {
-            TestSellOffer offer = Track(ScriptableObject.CreateInstance<TestSellOffer>());
-            offer.ConfigureForTests("Sell", costs, returns);
-            return offer;
-        }
-
-        protected TestExchange CreateExchange(int amount = 1, bool supportsRevert = true)
-        {
-            TestExchange exchange = Track(ScriptableObject.CreateInstance<TestExchange>());
-            exchange.ConfigureForTests(amount, supportsRevert);
-            return exchange;
+            return Track(ScriptableObject.CreateInstance<TestSellOffer>());
         }
 
         protected TUnityObject Track<TUnityObject>(TUnityObject unityObject)
@@ -77,10 +61,6 @@ namespace Systems.SimpleShops.Tests
     }
 
     public sealed class TestCustomer : IShopCustomer
-    {
-    }
-
-    public sealed class TestExchange : ShopExchangeDefinition
     {
     }
 
@@ -138,21 +118,22 @@ namespace Systems.SimpleShops.Tests
         }
     }
 
-    public sealed class TestStore : StoreBase
+    public sealed class TestShop : ShopBase
     {
         public bool RejectPurchase { get; set; }
         public bool RejectSell { get; set; }
-        public bool RejectCanGrantStore { get; set; }
-        public bool FailGrantCustomer { get; set; }
-        public bool FailRefundCustomer { get; set; }
-        public int CustomerTaken { get; private set; }
-        public int CustomerGranted { get; private set; }
-        public int CustomerRefunded { get; private set; }
-        public int CustomerRolledBack { get; private set; }
-        public int StoreTaken { get; private set; }
-        public int StoreGranted { get; private set; }
-        public int StoreRefunded { get; private set; }
-        public int StoreRolledBack { get; private set; }
+        public bool RejectCanPayCosts { get; set; }
+        public bool RejectCanGrantReturns { get; set; }
+        public bool FailPayCosts { get; set; }
+        public bool FailRefundCosts { get; set; }
+        public bool FailGrantReturns { get; set; }
+        public bool FailRollbackReturns { get; set; }
+        public int CanPayCostsCount { get; private set; }
+        public int PayCostsCount { get; private set; }
+        public int RefundCostsCount { get; private set; }
+        public int CanGrantReturnsCount { get; private set; }
+        public int GrantReturnsCount { get; private set; }
+        public int RollbackReturnsCount { get; private set; }
         public int PurchaseCount { get; private set; }
         public int PurchaseFailedCount { get; private set; }
         public int SellCount { get; private set; }
@@ -167,6 +148,48 @@ namespace Systems.SimpleShops.Tests
         protected internal override OperationResult CanSellOffer(in ShopTransactionContext context)
         {
             if (RejectSell) return ShopOperations.Denied();
+            return ShopOperations.Permitted();
+        }
+
+        protected internal override OperationResult CanPayTransactionCosts(in ShopTransactionContext context)
+        {
+            CanPayCostsCount++;
+            if (RejectCanPayCosts) return ShopOperations.TransactionCostUnavailable();
+            return ShopOperations.Permitted();
+        }
+
+        protected internal override OperationResult PayTransactionCosts(in ShopTransactionContext context)
+        {
+            PayCostsCount++;
+            if (FailPayCosts) return ShopOperations.TransactionCostPaymentFailed();
+            return ShopOperations.Permitted();
+        }
+
+        protected internal override OperationResult RefundTransactionCosts(in ShopTransactionContext context)
+        {
+            RefundCostsCount++;
+            if (FailRefundCosts) return ShopOperations.TransactionCostRefundFailed();
+            return ShopOperations.Permitted();
+        }
+
+        protected internal override OperationResult CanGrantTransactionReturns(in ShopTransactionContext context)
+        {
+            CanGrantReturnsCount++;
+            if (RejectCanGrantReturns) return ShopOperations.TransactionReturnUnavailable();
+            return ShopOperations.Permitted();
+        }
+
+        protected internal override OperationResult GrantTransactionReturns(in ShopTransactionContext context)
+        {
+            GrantReturnsCount++;
+            if (FailGrantReturns) return ShopOperations.TransactionReturnGrantFailed();
+            return ShopOperations.Permitted();
+        }
+
+        protected internal override OperationResult RollbackTransactionReturns(in ShopTransactionContext context)
+        {
+            RollbackReturnsCount++;
+            if (FailRollbackReturns) return ShopOperations.TransactionReturnRollbackFailed();
             return ShopOperations.Permitted();
         }
 
@@ -200,87 +223,6 @@ namespace Systems.SimpleShops.Tests
         {
             SellFailedCount++;
             base.OnSellFailed(in context, in result);
-        }
-
-        protected internal override OperationResult CanTakeExchange(
-            ShopExchangeDefinition exchange,
-            ShopActor actor,
-            in ShopTransactionContext context)
-            => ShopOperations.Permitted();
-
-        protected internal override OperationResult TakeExchange(
-            ShopExchangeDefinition exchange,
-            ShopActor actor,
-            in ShopTransactionContext context)
-        {
-            if (actor == ShopActor.Customer)
-                CustomerTaken += exchange.Amount;
-            else
-                StoreTaken += exchange.Amount;
-
-            return ShopOperations.Permitted();
-        }
-
-        protected internal override OperationResult CanRefundTakenExchange(
-            ShopExchangeDefinition exchange,
-            ShopActor actor,
-            in ShopTransactionContext context)
-            => ShopOperations.Permitted();
-
-        protected internal override OperationResult RefundTakenExchange(
-            ShopExchangeDefinition exchange,
-            ShopActor actor,
-            in ShopTransactionContext context)
-        {
-            if (actor == ShopActor.Customer && FailRefundCustomer) return ShopOperations.RefundFailed();
-            if (actor == ShopActor.Customer)
-                CustomerRefunded += exchange.Amount;
-            else
-                StoreRefunded += exchange.Amount;
-
-            return ShopOperations.Permitted();
-        }
-
-        protected internal override OperationResult CanGrantExchange(
-            ShopExchangeDefinition exchange,
-            ShopActor actor,
-            in ShopTransactionContext context)
-        {
-            if (actor == ShopActor.Store && RejectCanGrantStore) return ShopOperations.ExchangeUnavailable();
-            return ShopOperations.Permitted();
-        }
-
-        protected internal override OperationResult GrantExchange(
-            ShopExchangeDefinition exchange,
-            ShopActor actor,
-            in ShopTransactionContext context)
-        {
-            if (actor == ShopActor.Customer && FailGrantCustomer) return ShopOperations.GrantFailed();
-            if (actor == ShopActor.Customer)
-                CustomerGranted += exchange.Amount;
-            else
-                StoreGranted += exchange.Amount;
-
-            return ShopOperations.Permitted();
-        }
-
-        protected internal override OperationResult CanRollbackGrantedExchange(
-            ShopExchangeDefinition exchange,
-            ShopActor actor,
-            in ShopTransactionContext context)
-            => ShopOperations.Permitted();
-
-        protected internal override OperationResult RollbackGrantedExchange(
-            ShopExchangeDefinition exchange,
-            ShopActor actor,
-            in ShopTransactionContext context)
-        {
-            if (actor == ShopActor.Customer)
-                CustomerRolledBack += exchange.Amount;
-            else
-                StoreRolledBack += exchange.Amount;
-
-            return ShopOperations.Permitted();
         }
     }
 }
