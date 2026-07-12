@@ -154,6 +154,12 @@ if (!result)
 
 Use `shop.TrySell(sellOffer, customer)` for sell offers. Static `ShopAPI` overloads are available when caller code does not want to go through the shop instance methods directly.
 
+## Examples included
+
+- `Scene - Shops.unity`: exposes runtime Unity UI for purchase checks, purchases, sell checks, sells, reset, and full transaction-flow cases.
+- `ExampleShopScene`: scene driver with runtime buttons and a context menu action for replaying the example.
+- `ExampleShop`, `ExampleShopCustomer`, and potion offers: minimal shop/customer/offer setup used by the scene.
+
 ## Notes
 
 - Rendering is intentionally external.

@@ -15,9 +15,27 @@ namespace Systems.SimpleShops.Examples.Scripts
         [SerializeField] private int _purchasePrice = 25;
         [SerializeField] private int _sellPrice = 10;
 
+        private int _initialCustomerCoins;
+        private int _initialCustomerItems;
+        private int _initialShopStock;
+
         public int CustomerCoins => _customerCoins;
         public int CustomerItems => _customerItems;
         public int ShopStock => _shopStock;
+
+        private void Awake()
+        {
+            _initialCustomerCoins = _customerCoins;
+            _initialCustomerItems = _customerItems;
+            _initialShopStock = _shopStock;
+        }
+
+        public void ResetExampleState()
+        {
+            _customerCoins = _initialCustomerCoins;
+            _customerItems = _initialCustomerItems;
+            _shopStock = _initialShopStock;
+        }
 
         protected internal override OperationResult CanPayTransactionCosts(in ShopTransactionContext context)
         {
